@@ -289,7 +289,7 @@ describe("Sincronizar com o SUAP (POST /v1/imports/suap)", () => {
     expect(overview.subjects.find((s) => s.subjectId === subject.id)?.official?.average).toBe(8);
   });
 
-  it("avaliações do Detalhar: a nota vai para a avaliação com a mesma sigla, sem passar por cima do aluno", async () => {
+  it("avaliações do Detalhar: a regra vem sozinha do SUAP e a nota vai para a mesma sigla, sem passar por cima do aluno", async () => {
     const bia = await student();
     const detailed = (a1: number | null, a2: number | null) => {
       const s = snapshot();
@@ -341,18 +341,42 @@ describe("Sincronizar com o SUAP (POST /v1/imports/suap)", () => {
     const subject = (await subjectsOf(bia, first.semesterId)).find(
       (s) => s.code === snapshot().subjects[0]!.code,
     )!;
+    const auto = subjectGradingSchema.parse(
+      (await bia.b.request("GET", `/v1/subjects/${subject.id}/grading`)).json(),
+    );
+    expect(auto.scheme).toMatchObject({
+      source: "suap",
+      rules: {
+        scale: 10,
+        passing: 600,
+        formula: "media(A1, A2)",
+        exam: { minToTake: 400, formula: "(media + exame) / 2", passing: 600 },
+      },
+    });
+    expect(auto.items.map((i) => [i.key, i.role, i.score, i.scoreSource])).toEqual([
+      ["A1", "regular", 910, "suap"],
+      ["A2", "regular", null, "user"],
+      ["NAF", "exam", null, "user"],
+    ]);
+
     const saved = subjectGradingSchema.parse(
       (
-        await bia.b.request("PUT", `/v1/subjects/${subject.id}/grading`, {
-          rules: { scale: 10, passing: 600, formula: "(A1 + A2) / 2" },
-          items: [
-            { key: "A1", name: "Prova A1", maxScore: 1000 },
-            { key: "A2", name: "Trabalho A2", maxScore: 1000 },
-          ],
-          source: "manual",
-        })
+        await bia.b.request(
+          "PUT",
+          `/v1/subjects/${subject.id}/grading`,
+          {
+            rules: { scale: 10, passing: 600, formula: "(A1 + A2) / 2" },
+            items: [
+              { id: auto.items[0]!.id, key: "A1", name: "Prova A1", maxScore: 1000 },
+              { id: auto.items[1]!.id, key: "A2", name: "Trabalho A2", maxScore: 1000 },
+            ],
+            source: "manual",
+          },
+          { headers: { "if-match": `"${auto.scheme!.version}"` } },
+        )
       ).json(),
     );
+    expect(saved.scheme?.source).toBe("manual");
     expect(saved.official?.assessments.map((a) => [a.stage, a.code, a.score])).toEqual([
       ["Etapa 1", "A1", 9.1],
       ["Etapa 1", "A2", null],
@@ -374,10 +398,22 @@ describe("Sincronizar com o SUAP (POST /v1/imports/suap)", () => {
     const after = subjectGradingSchema.parse(
       (await bia.b.request("GET", `/v1/subjects/${subject.id}/grading`)).json(),
     );
+    expect(after.scheme).toMatchObject({ source: "manual", rules: { formula: "(A1 + A2) / 2" } });
     expect(after.items.map((i) => [i.key, i.score, i.scoreSource])).toEqual([
       ["A1", 950, "suap"],
       ["A2", 500, "user"],
     ]);
+
+    const adopted = subjectGradingSchema.parse(
+      (await bia.b.request("POST", `/v1/subjects/${subject.id}/grading/suap`)).json(),
+    );
+    expect(adopted.scheme).toMatchObject({ source: "suap", rules: { formula: "media(A1, A2)" } });
+    expect(adopted.items.map((i) => [i.key, i.score, i.scoreSource])).toEqual([
+      ["A1", 950, "suap"],
+      ["A2", 500, "user"],
+      ["NAF", null, "user"],
+    ]);
+    expect(adopted.summary?.final).toBe(725);
     const notices = await env.db.admin.query<{ payload: { itemName: string; score: number } }>(
       "select payload from app.notification_logs where user_id = $1 and kind = 'grade_posted' and channel = 'in_app' order by created_at",
       [bia.userId],
@@ -386,5 +422,55 @@ describe("Sincronizar com o SUAP (POST /v1/imports/suap)", () => {
       ["A1 (Etapa 1)", 950],
       ["A2 (Etapa 1)", 800],
     ]);
+  });
+
+  it("regra do SUAP: acompanha o SUAP; sem avaliações cadastradas, nada é criado", async () => {
+    const caio = await student();
+    const withAssessments = (codes: string[]) => {
+      const s = snapshot();
+      s.subjects[0]!.grades = {
+        stages: [{ label: "Etapa 1", score: null }],
+        average: null,
+        finalExam: null,
+        finalGrade: null,
+        concept: null,
+        status: "Cursando",
+        assessments: codes.map((code) => ({
+          stage: "Etapa 1",
+          method: "Média Ponderada",
+          code,
+          kind: "Prova",
+          description: null,
+          date: null,
+          weight: code === "A1" ? 4 : 6,
+          score: null,
+        })),
+      };
+      return s;
+    };
+    const first = suapSyncResultSchema.parse(
+      (await sync(caio, { semesterId: null, snapshot: withAssessments([]) })).json(),
+    );
+    const subject = (await subjectsOf(caio, first.semesterId)).find(
+      (s) => s.code === snapshot().subjects[0]!.code,
+    )!;
+    const read = async () =>
+      subjectGradingSchema.parse(
+        (await caio.b.request("GET", `/v1/subjects/${subject.id}/grading`)).json(),
+      );
+    expect((await read()).scheme).toBeNull();
+    const early = await caio.b.request("POST", `/v1/subjects/${subject.id}/grading/suap`);
+    expect(early.statusCode).toBe(422);
+
+    await sync(caio, { semesterId: first.semesterId, snapshot: withAssessments(["A1"]) });
+    expect((await read()).scheme?.rules.formula).toBe("A1");
+
+    await sync(caio, { semesterId: first.semesterId, snapshot: withAssessments(["A1", "A2"]) });
+    const both = await read();
+    expect(both.scheme).toMatchObject({ source: "suap", rules: { formula: "(4*A1 + 6*A2) / 10" } });
+    expect(both.items.map((i) => i.key)).toEqual(["A1", "A2", "NAF"]);
+
+    await sync(caio, { semesterId: first.semesterId, snapshot: withAssessments(["A1", "A2"]) });
+    expect((await read()).scheme?.version).toBe(both.scheme?.version);
   });
 });

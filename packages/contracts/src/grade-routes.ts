@@ -52,6 +52,20 @@ export const gradeRoutes = {
       428: { description: "Falta o If-Match (a regra já existe)" },
     },
   },
+  useSuapGrading: {
+    method: "POST",
+    path: "/v1/subjects/:id/grading/suap",
+    summary:
+      "Troca a regra da matéria pela lida do SUAP (avaliações, pesos e forma de cálculo), que passa a se atualizar a cada sincronização",
+    tag: "Notas",
+    auth: true,
+    request: { params: idParamsSchema },
+    responses: {
+      200: { description: "Regra do SUAP (ETag com a versão)", schema: subjectGradingSchema },
+      404: notFound,
+      422: { description: "A matéria não veio do SUAP ou o SUAP ainda não tem avaliações" },
+    },
+  },
   gradingAssistant: {
     method: "POST",
     path: "/v1/subjects/:id/grading/assistant",

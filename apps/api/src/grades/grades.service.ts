@@ -26,7 +26,7 @@ import { ClockService } from "../common/clock";
 import { inOrder } from "../common/in-order";
 import { assertVersioned, parseIfMatch } from "../common/versioning";
 import { DbService } from "../database/db.service";
-import { applySuapScoresTx } from "../sharing/suap-grades";
+import { applySuapScoresTx, syncSuapSchemeTx } from "../sharing/suap-grades";
 import { cancelTaskNotifications } from "../tasks/tasks.service";
 import { GRADING_AI, type GradingAi } from "./assistant.service";
 
@@ -215,7 +215,7 @@ export class GradesService {
       official: officialOf(subject),
       scheme:
         scheme && rules
-          ? { rules, source: scheme.source as "manual" | "ai", version: scheme.version }
+          ? { rules, source: scheme.source as "manual" | "ai" | "suap", version: scheme.version }
           : null,
       items,
       summary,
@@ -347,6 +347,32 @@ export class GradesService {
         .where(eq(subjects.id, subjectId));
       const parsed = suapGradesSchema.safeParse(official?.suapGrades);
       if (parsed.success) await applySuapScoresTx(tx, subjectId, parsed.data, this.clock.now());
+      return this.load(tx, subjectId);
+    });
+  }
+
+  /** Troca a regra da matéria pela lida do SUAP (que passa a se atualizar a cada sincronização). */
+  useSuap(subjectId: string): Promise<SubjectGrading> {
+    return this.db.tx(async (tx) => {
+      const [subject] = await tx
+        .select({ suapGrades: subjects.suapGrades })
+        .from(subjects)
+        .where(eq(subjects.id, subjectId));
+      if (!subject) throw new NotFoundException({ detail: "Matéria não encontrada." });
+      const official = suapGradesSchema.safeParse(subject.suapGrades);
+      if (!official.success) {
+        throw invalid([{ path: "suap", message: "Esta matéria ainda não veio do SUAP." }]);
+      }
+      await tx
+        .update(gradingSchemes)
+        .set({ source: "suap" })
+        .where(eq(gradingSchemes.subjectId, subjectId));
+      if (!(await syncSuapSchemeTx(tx, subjectId, official.data))) {
+        throw invalid([
+          { path: "suap", message: "O professor ainda não cadastrou as avaliações no SUAP." },
+        ]);
+      }
+      await applySuapScoresTx(tx, subjectId, official.data, this.clock.now());
       return this.load(tx, subjectId);
     });
   }

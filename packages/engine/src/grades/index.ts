@@ -11,3 +11,4 @@ export {
   summarizeGrades,
   validateGrading,
 } from "./grading";
+export { SUAP_EXAM_KEY, type SuapBoletim, type SuapProposal, suapGradingProposal } from "./suap";

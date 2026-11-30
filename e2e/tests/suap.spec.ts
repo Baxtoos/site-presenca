@@ -117,10 +117,9 @@ test("traz do SUAP as disciplinas, o horário e as faltas, e atualiza depois", a
   await expect(official).toContainText("Situação: Cursando");
   await expect(official.getByRole("list", { name: "Avaliações no SUAP" })).toContainText("A1");
   await expect(official.getByRole("list", { name: "Avaliações no SUAP" })).toContainText("9,1");
-  await monitor.getByRole("button", { name: "Trazer avaliações do SUAP" }).click();
-  await expect(monitor.getByLabel("Fórmula", { exact: true })).toHaveValue("A1");
-  await monitor.getByRole("button", { name: "Salvar regra" }).click();
-  await expect(monitor.getByText("Regra de cálculo salva.")).toBeVisible();
+  await expect(monitor.getByTestId("regra-suap")).toContainText("lida do SUAP");
+  await expect(monitor.getByRole("button", { name: "Enviar" })).toHaveCount(0);
+  await expect(monitor.getByTestId("resumo-notas")).toContainText("Média: A1");
   const a1 = monitor.getByTestId("avaliacao").filter({ hasText: "A1" });
   await expect(a1).toContainText("do SUAP");
   await expect(a1.getByRole("textbox").first()).toHaveValue("9,1");

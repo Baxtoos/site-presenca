@@ -61,6 +61,17 @@ export class GradesController {
     return result;
   }
 
+  @Post("subjects/:id/grading/suap")
+  @HttpCode(200)
+  async useSuap(
+    @Param(new ZodPipe(idParamsSchema)) { id }: { id: string },
+    @Res({ passthrough: true }) reply: FastifyReply,
+  ): Promise<SubjectGrading> {
+    const result = await this.grades.useSuap(id);
+    if (result.scheme) setEtag(reply, result.scheme.version);
+    return result;
+  }
+
   @Put("subjects/:id/grading")
   async save(
     @Param(new ZodPipe(idParamsSchema)) { id }: { id: string },

@@ -33,7 +33,7 @@ export const gradingSchemes = app.table(
       "grading_schemes_rules_chk",
       sql`jsonb_typeof(${t.rules}) = 'object' and pg_column_size(${t.rules}) <= 20000`,
     ),
-    check("grading_schemes_source_chk", sql`${t.source} in ('manual', 'ai')`),
+    check("grading_schemes_source_chk", sql`${t.source} in ('manual', 'ai', 'suap')`),
   ],
 );
 

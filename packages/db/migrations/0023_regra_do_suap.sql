@@ -1,0 +1,2 @@
+ALTER TABLE "app"."grading_schemes" DROP CONSTRAINT "grading_schemes_source_chk";--> statement-breakpoint
+ALTER TABLE "app"."grading_schemes" ADD CONSTRAINT "grading_schemes_source_chk" CHECK ("app"."grading_schemes"."source" in ('manual', 'ai', 'suap'));

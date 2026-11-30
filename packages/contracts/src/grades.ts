@@ -151,7 +151,7 @@ export const subjectGradingSchema = z.object({
   scheme: z
     .object({
       rules: gradingRulesSchema,
-      source: z.enum(["manual", "ai"]),
+      source: z.enum(["manual", "ai", "suap"]),
       version: z.number().int(),
     })
     .nullable(),

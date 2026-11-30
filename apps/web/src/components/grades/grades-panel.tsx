@@ -15,12 +15,14 @@ import { GRADE_STATUS_STYLE } from "@/lib/grades";
 import { type EditorDraft, GradingEditor } from "./grading-editor";
 import { GradingAssistant } from "./grading-assistant";
 import { MoodleLinks, moodleDraftItems } from "./moodle-links";
-import { OfficialGrades, suapDraft } from "./official-grades";
+import { OfficialGrades } from "./official-grades";
 
 type Setup = { draft: EditorDraft; notice?: string; rev: number };
 
 export function GradesPanel({ initial }: { initial: SubjectGrading }) {
-  const [setup, setSetup] = useState<Setup | null>(initial.scheme ? null : { draft: null, rev: 0 });
+  const [setup, setSetup] = useState<Setup | null>(
+    initial.scheme || initial.official ? null : { draft: null, rev: 0 },
+  );
   const open = () => setSetup({ draft: null, rev: 0 });
   const [fromMoodle, setFromMoodle] = useState(false);
   async function draftFromMoodle() {
@@ -61,48 +63,17 @@ export function GradesPanel({ initial }: { initial: SubjectGrading }) {
       </div>
 
       {initial.official ? <OfficialGrades official={initial.official} /> : null}
+      {initial.official && !setup ? <SuapRule grading={initial} onManual={open} /> : null}
 
       {setup ? (
         <>
-          {initial.assistantAvailable ? (
+          {initial.assistantAvailable && !initial.official ? (
             <GradingAssistant
               subjectId={initial.subjectId}
               onDraft={(draft, notice) =>
                 setSetup((s) => ({ draft, notice, rev: (s?.rev ?? 0) + 1 }))
               }
             />
-          ) : null}
-          {initial.official && initial.official.assessments.some((a) => !/final/i.test(a.stage)) ? (
-            <Button
-              type="button"
-              variant="secondary"
-              className="w-fit"
-              onClick={() => {
-                const scale = initial.scheme?.rules.scale ?? 10;
-                const { items, formula } = suapDraft(initial.official!, scale);
-                setSetup((s) => ({
-                  draft: {
-                    items,
-                    rules: {
-                      ...(initial.scheme?.rules ?? {
-                        scale,
-                        passing: 600,
-                        groups: [],
-                        exam: null,
-                        substitute: null,
-                        roundingStep: 1,
-                      }),
-                      formula,
-                    },
-                  },
-                  notice:
-                    "Avaliações e fórmula trazidas do SUAP. Confira a nota para passar e, se houver, configure o exame. As notas do SUAP entram ao salvar.",
-                  rev: (s?.rev ?? 0) + 1,
-                }));
-              }}
-            >
-              Trazer avaliações do SUAP
-            </Button>
           ) : null}
           {initial.moodleLinkable ? (
             <Button
@@ -124,15 +95,82 @@ export function GradesPanel({ initial }: { initial: SubjectGrading }) {
             onCancel={initial.scheme ? () => setSetup(null) : undefined}
           />
         </>
-      ) : (
+      ) : initial.scheme ? (
         <>
           <GradesView grading={initial} />
           {initial.moodleLinkable ? (
             <MoodleLinks subjectId={initial.subjectId} items={initial.items} />
           ) : null}
         </>
-      )}
+      ) : null}
     </section>
+  );
+}
+
+function SuapRule({ grading, onManual }: { grading: SubjectGrading; onManual: () => void }) {
+  const router = useRouter();
+  const toast = useToast();
+  const [busy, setBusy] = useState(false);
+  const ready = grading.official!.assessments.some((a) => !/final/i.test(a.stage));
+  const source = grading.scheme?.source ?? null;
+
+  async function adoptSuap() {
+    setBusy(true);
+    try {
+      await api(`/v1/subjects/${grading.subjectId}/grading/suap`, { method: "POST" });
+      toast.push({ tone: "success", message: "Regra de cálculo lida do SUAP." });
+      router.refresh();
+    } catch (e) {
+      toast.push({
+        tone: "error",
+        message: e instanceof ApiError ? e.message : "Não foi possível ler a regra do SUAP.",
+      });
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  if (source === "suap") {
+    return (
+      <p className="text-xs text-muted" data-testid="regra-suap">
+        A regra de cálculo foi lida do SUAP e se atualiza sozinha cada vez que você usa o favorito.
+        Se o professor calcular de outro jeito, use Editar regra (aí ela deixa de seguir o SUAP).
+      </p>
+    );
+  }
+  if (!ready) {
+    return grading.scheme ? null : (
+      <div
+        className="grid gap-2 rounded-lg bg-surface-2 px-4 py-3 text-sm"
+        data-testid="regra-suap"
+      >
+        <p>
+          Aguardando o professor cadastrar as avaliações no SUAP. Quando elas aparecerem, a regra de
+          cálculo é montada sozinha na próxima vez que você usar o favorito.
+        </p>
+        <Button type="button" variant="ghost" className="-ml-3 w-fit" onClick={onManual}>
+          Montar a regra à mão
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <div className="grid gap-2 rounded-lg bg-surface-2 px-4 py-3 text-sm" data-testid="regra-suap">
+      <p>
+        {grading.scheme
+          ? "Esta matéria usa uma regra feita por você. O SUAP já mostra as avaliações e a forma de cálculo: quer usar a regra do SUAP?"
+          : "O SUAP já mostra as avaliações e a forma de cálculo desta matéria."}
+      </p>
+      <Button
+        type="button"
+        variant={grading.scheme ? "secondary" : "primary"}
+        className="w-fit"
+        loading={busy}
+        onClick={() => void adoptSuap()}
+      >
+        Usar a regra do SUAP
+      </Button>
+    </div>
   );
 }
 

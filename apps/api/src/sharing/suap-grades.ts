@@ -1,6 +1,7 @@
 import type { GradePostedPayload, SuapGrades } from "@presenca/contracts";
 import { schema, type Tx } from "@presenca/db";
-import { and, eq } from "drizzle-orm";
+import { suapGradingProposal, validateGrading } from "@presenca/engine";
+import { and, eq, sql } from "drizzle-orm";
 
 const {
   subjects,
@@ -24,6 +25,87 @@ function entries(g: SuapGrades): [string, number | null][] {
 }
 
 const isFinalStage = (stage: string) => /final/i.test(stage);
+
+const stable = (v: unknown): string =>
+  JSON.stringify(v, (_k, x: unknown) =>
+    x && typeof x === "object" && !Array.isArray(x)
+      ? Object.fromEntries(Object.entries(x).sort(([a], [b]) => a.localeCompare(b)))
+      : x,
+  );
+
+/**
+ * Regra de cálculo lida do SUAP: cria a da matéria que ainda não tem regra e mantém em dia a que
+ * veio do SUAP (source = 'suap'). Regra feita ou editada pelo aluno (manual ou IA) nunca é trocada.
+ */
+export async function syncSuapSchemeTx(
+  tx: Tx,
+  subjectId: string,
+  grades: SuapGrades,
+): Promise<boolean> {
+  const proposal = suapGradingProposal(grades);
+  if (!proposal || validateGrading(proposal.rules, proposal.items).length > 0) return false;
+  const [scheme] = await tx
+    .select({ source: gradingSchemes.source, rules: gradingSchemes.rules })
+    .from(gradingSchemes)
+    .where(eq(gradingSchemes.subjectId, subjectId));
+  if (scheme && scheme.source !== "suap") return false;
+  if (!scheme) {
+    await tx.insert(gradingSchemes).values({
+      userId: sql`app.current_user_id()`,
+      subjectId,
+      rules: proposal.rules,
+      source: "suap",
+    });
+  } else if (stable(scheme.rules) !== stable(proposal.rules)) {
+    await tx
+      .update(gradingSchemes)
+      .set({ rules: proposal.rules })
+      .where(eq(gradingSchemes.subjectId, subjectId));
+  }
+
+  const existing = await tx
+    .select({
+      id: evaluationItems.id,
+      key: evaluationItems.key,
+      name: evaluationItems.name,
+      maxScore: evaluationItems.maxScore,
+      role: evaluationItems.role,
+      position: evaluationItems.position,
+      score: evaluationItems.score,
+    })
+    .from(evaluationItems)
+    .where(eq(evaluationItems.subjectId, subjectId));
+  const wanted = new Set(proposal.items.map((i) => i.key.toLowerCase()));
+  for (const old of existing.filter((e) => !wanted.has(e.key.toLowerCase()))) {
+    await tx.delete(evaluationItems).where(eq(evaluationItems.id, old.id));
+  }
+  for (const [position, it] of proposal.items.entries()) {
+    const old = existing.find((e) => e.key.toLowerCase() === it.key.toLowerCase());
+    const maxScore = Math.max(it.maxScore, old?.score ?? 0);
+    if (!old) {
+      await tx.insert(evaluationItems).values({
+        userId: sql`app.current_user_id()`,
+        subjectId,
+        key: it.key,
+        name: it.name,
+        maxScore,
+        role: it.role,
+        position,
+      });
+    } else if (
+      old.name !== it.name ||
+      old.maxScore !== maxScore ||
+      old.role !== it.role ||
+      old.position !== position
+    ) {
+      await tx
+        .update(evaluationItems)
+        .set({ name: it.name, maxScore, role: it.role, position })
+        .where(eq(evaluationItems.id, old.id));
+    }
+  }
+  return true;
+}
 
 /**
  * Leva as notas do "Detalhar" do SUAP para as avaliações da matéria: a avaliação com a mesma sigla
@@ -95,6 +177,7 @@ export async function saveSuapGradesTx(
     .update(subjects)
     .set({ suapGrades: next, suapGradesAt: input.now })
     .where(eq(subjects.id, input.subjectId));
+  await syncSuapSchemeTx(tx, input.subjectId, next);
   await applySuapScoresTx(tx, input.subjectId, next, input.now);
   if (!previous) return 0;
 
