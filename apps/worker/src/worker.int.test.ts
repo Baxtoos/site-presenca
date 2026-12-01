@@ -20,6 +20,7 @@ import { OutboxListener } from "./listener";
 import type { PushMessage, PushOutcome, PushSender, PushTarget } from "./push";
 import { enqueueReminders } from "./reminders";
 import { enqueueTaskReminders } from "./task-reminders";
+import { enqueueGradeChecks } from "./grade-check";
 import { syncMoodleConnections } from "./moodle-sync";
 import { MAX_ATTEMPTS } from "./time";
 
@@ -1078,5 +1079,118 @@ describe("sincronização com o Moodle", () => {
       score: 750,
       maxScore: 1000,
     });
+  });
+});
+
+describe("lembrete de nota do SUAP (grade_check)", () => {
+  const NOW = new Date("2026-11-18T15:00:00Z");
+  const days = (d: number) => new Date(NOW.getTime() + d * 86_400_000);
+
+  async function suap(
+    s: Student,
+    syncedAt: Date,
+    assessments: { code: string; date: string | null; score: number | null; stage?: string }[],
+  ) {
+    await inTx(db.pools.app_api, { userId: s.userId }, (c) =>
+      c.query(`update subjects set suap_grades = $1, suap_grades_at = $2 where id = $3`, [
+        JSON.stringify({
+          stages: [],
+          average: null,
+          finalExam: null,
+          finalGrade: null,
+          concept: null,
+          status: "Cursando",
+          assessments: assessments.map((a) => ({
+            stage: a.stage ?? "Etapa 1",
+            method: "Média Aritmética",
+            code: a.code,
+            kind: "Prova",
+            description: null,
+            date: a.date,
+            weight: null,
+            score: a.score,
+          })),
+        }),
+        syncedAt,
+        s.subjectId,
+      ]),
+    );
+  }
+
+  const logsOf = async (s: Student) =>
+    (
+      await db.admin.query<{ channel: string; dedupe_key: string; payload: unknown }>(
+        `select channel, dedupe_key, payload from app.notification_logs
+          where subject_id = $1 and kind = 'grade_check'`,
+        [s.subjectId],
+      )
+    ).rows.sort(
+      (a, b) => a.dedupe_key.localeCompare(b.dedupe_key) || a.channel.localeCompare(b.channel),
+    );
+
+  it("3 dias depois da avaliação sem nota: sino e push, uma vez só", async () => {
+    const s = await student({
+      prefs: { push_enabled: true },
+      pushEndpoints: ["https://push.exemplo/nota-1"],
+    });
+    await suap(s, new Date("2026-11-14T12:00:00Z"), [
+      { code: "A1", date: "15/11/2026", score: 9.1 },
+      { code: "A2", date: "15/11/2026", score: null },
+      { code: "NAF", date: "15/11/2026", score: null, stage: "Etapa Final" },
+      { code: "T1", date: null, score: null },
+    ]);
+    expect(await enqueueGradeChecks(worker, NOW)).toBeGreaterThanOrEqual(1);
+    const logs = await logsOf(s);
+    expect(logs.map((l) => [l.channel, l.dedupe_key])).toEqual([
+      ["in_app", `grade_check:${s.subjectId}:2026-11-15:3`],
+      ["push", `grade_check:${s.subjectId}:2026-11-15:3`],
+    ]);
+    expect(logs[0]!.payload).toEqual({
+      subjectName: "Física I",
+      codes: ["A2"],
+      dateLabel: "15/11",
+      days: 3,
+    });
+
+    await enqueueGradeChecks(worker, new Date(NOW.getTime() + 3_600_000));
+    expect(await logsOf(s)).toHaveLength(2);
+
+    await processOutbox(deps(NOW));
+    const sent = push.sent.find((p) => p.endpoint === "https://push.exemplo/nota-1")!;
+    expect(sent.message.title).toBe("Já saiu a nota de A2 em Física I?");
+    expect(sent.message.url).toContain("/semestres/suap");
+  });
+
+  it("atualizou pelo SUAP depois do 3º dia: só lembra de novo no 10º; sem push, vai por e-mail", async () => {
+    const s = await student();
+    await suap(s, new Date("2026-11-18T13:00:00Z"), [
+      { code: "A2", date: "15/11/2026", score: null },
+    ]);
+    await enqueueGradeChecks(worker, NOW);
+    expect(await logsOf(s)).toEqual([]);
+
+    await enqueueGradeChecks(worker, days(7));
+    expect((await logsOf(s)).map((l) => [l.channel, l.dedupe_key])).toEqual([
+      ["email", `grade_check:${s.subjectId}:2026-11-15:10`],
+      ["in_app", `grade_check:${s.subjectId}:2026-11-15:10`],
+    ]);
+  });
+
+  it("de madrugada não lembra; nota que já veio, avaliação antiga ou futura também não", async () => {
+    const s = await student();
+    await suap(s, new Date("2026-10-01T12:00:00Z"), [
+      { code: "A2", date: "15/11/2026", score: null },
+      { code: "A3", date: "01/10/2026", score: null },
+      { code: "A4", date: "30/11/2026", score: null },
+      { code: "A5", date: "15/11/2026", score: 7 },
+    ]);
+    await enqueueGradeChecks(worker, new Date("2026-11-18T05:00:00Z"));
+    expect(await logsOf(s)).toEqual([]);
+    await enqueueGradeChecks(worker, NOW);
+    expect(
+      (await logsOf(s))
+        .filter((l) => l.channel === "in_app")
+        .map((l) => (l.payload as { codes: string[] }).codes),
+    ).toEqual([["A2"]]);
   });
 });

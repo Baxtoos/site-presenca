@@ -11,6 +11,7 @@ export const notificationKindSchema = z.enum([
   "system",
   "task_due",
   "grade_posted",
+  "grade_check",
 ]);
 export type NotificationKind = z.infer<typeof notificationKindSchema>;
 
@@ -67,6 +68,14 @@ export const checkinPayloadSchema = z.object({
 export type CheckinPayload = z.infer<typeof checkinPayloadSchema>;
 
 export const systemPayloadSchema = z.object({ title: z.string(), body: z.string() });
+
+export const gradeCheckPayloadSchema = z.object({
+  subjectName: z.string(),
+  codes: z.array(z.string()).min(1),
+  dateLabel: z.string(),
+  days: z.number().int(),
+});
+export type GradeCheckPayload = z.infer<typeof gradeCheckPayloadSchema>;
 
 export interface NotificationContent {
   title: string;
@@ -147,6 +156,21 @@ export function notificationContent(
         title: `Nota nova em ${d.subjectName}: ${d.itemName}`,
         body: `Saiu no ${d.source === "suap" ? "SUAP" : "Moodle"}: ${grade(d.score)} de ${grade(d.maxScore)}.`,
         url: subjectId ? `/materias/${subjectId}` : "/",
+      };
+    }
+  }
+  if (kind === "grade_check") {
+    const p = gradeCheckPayloadSchema.safeParse(payload);
+    if (p.success) {
+      const d = p.data;
+      const what =
+        d.codes.length === 1
+          ? d.codes[0]!
+          : `${d.codes.slice(0, -1).join(", ")} e ${d.codes.at(-1)}`;
+      return {
+        title: `Já saiu a nota de ${what} em ${d.subjectName}?`,
+        body: `A avaliação foi dia ${d.dateLabel}, há ${d.days} dias. Abra o boletim no SUAP e use o favorito para trazer a nota.`,
+        url: "/semestres/suap",
       };
     }
   }

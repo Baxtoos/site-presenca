@@ -56,7 +56,7 @@ test("registra falta, desfaz, corrige e vê o resumo acompanhar", async ({ page 
   const calendario = page.getByTestId("calendario");
   const hoje = calendario
     .locator(`[data-estado]`)
-    .filter({ hasText: new RegExp(`^${Number(today.slice(8))}`) });
+    .filter({ hasText: new RegExp(`^${Number(today.slice(8))}(?!\\d)`) });
   await expect(hoje).toHaveAttribute("data-estado", "partial");
   await expect(hoje).toHaveAttribute("aria-pressed", "true");
   const dia = page.getByTestId("dia-selecionado");

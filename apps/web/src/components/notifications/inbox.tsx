@@ -14,6 +14,7 @@ const KIND_STYLE: Record<NotificationItem["kind"], string> = {
   system: "bg-muted",
   task_due: "bg-crit",
   grade_posted: "bg-ok",
+  grade_check: "bg-accent",
 };
 
 function when(iso: string): string {

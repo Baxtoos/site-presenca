@@ -40,6 +40,7 @@ export const notificationKind = app.enum("notification_kind", [
   "system",
   "task_due",
   "grade_posted",
+  "grade_check",
 ]);
 export const notificationChannel = app.enum("notification_channel", ["email", "push", "in_app"]);
 export const notificationStatus = app.enum("notification_status", [

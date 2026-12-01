@@ -8,6 +8,7 @@ import type { PushSender } from "./push";
 import { syncMoodleConnections } from "./moodle-sync";
 import { enqueueReminders } from "./reminders";
 import { enqueueTaskReminders } from "./task-reminders";
+import { enqueueGradeChecks } from "./grade-check";
 
 export interface CycleDeps {
   pool: Pool;
@@ -57,7 +58,8 @@ export async function runCycle(
     : 0;
   const reminders =
     (await step("lembretes de chamada", 0, () => enqueueReminders(deps.pool, now()))) +
-    (await step("avisos de tarefas", 0, () => enqueueTaskReminders(deps.pool, now())));
+    (await step("avisos de tarefas", 0, () => enqueueTaskReminders(deps.pool, now()))) +
+    (await step("lembretes de nota do SUAP", 0, () => enqueueGradeChecks(deps.pool, now())));
   const delivery = await processOutbox(deps);
   const cleanup = options.cleanup ? await cleanupExpired(deps.pool) : null;
   if (errors.length > 0) throw errors[0];
