@@ -6,11 +6,11 @@ import {
 import type { Metadata } from "next";
 import { CalendarIcon, PlusIcon } from "@/components/icons";
 import { SubjectCard } from "@/components/subject-card";
-import { ButtonLink, PageHeader, SectionTitle } from "@/components/ui";
+import { Alert, ButtonLink, PageHeader, SectionTitle } from "@/components/ui";
 import { SharePanel } from "@/components/sharing/share-panel";
 import { apiGet, getMe } from "@/lib/api-server";
 import { formatDate } from "@/lib/format";
-import { SemesterActions } from "../semester-forms";
+import { DeleteSemester, SemesterSettings, SemesterStatus } from "../semester-forms";
 import { ExceptionsManager } from "./exceptions-manager";
 
 export const metadata: Metadata = { title: "Semestre · Monitor de Presenças" };
@@ -37,15 +37,22 @@ export default async function SemesterPage({ params }: { params: Promise<{ id: s
                 atual
               </span>
             ) : null}
-            {semester.status === "archived" ? (
+            {!semester.isCurrent ? (
               <span className="ml-3 rounded-md bg-surface-2 px-2 py-1 align-middle text-sm font-medium text-muted">
-                arquivado
+                desativado
               </span>
             ) : null}
           </>
         }
         description={`Aulas de ${formatDate(semester.startsOn)} a ${formatDate(semester.endsOn)}`}
       />
+
+      {!semester.isCurrent ? (
+        <Alert>
+          Este semestre está desativado: ele não aparece em Hoje e não gera lembretes nem alertas.
+          Suas matérias e presenças continuam salvas.
+        </Alert>
+      ) : null}
 
       <section className="grid gap-3" aria-labelledby="materias">
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -113,11 +120,31 @@ export default async function SemesterPage({ params }: { params: Promise<{ id: s
         />
       </section>
 
-      <section className="grid gap-3" aria-labelledby="acoes">
-        <h2 id="acoes" className="text-sm font-semibold text-muted">
-          Ações do semestre
+      <section
+        id="configuracoes"
+        className="grid scroll-mt-16 gap-5 card p-5 sm:p-6"
+        aria-labelledby="configuracoes-titulo"
+      >
+        <div className="grid gap-1">
+          <h2 id="configuracoes-titulo" className="text-lg font-semibold tracking-tight">
+            Configurações do semestre
+          </h2>
+          <p className="text-sm text-muted">
+            Nome, período das aulas e se este é o semestre que você está cursando agora.
+          </p>
+        </div>
+        <SemesterSettings semester={semester} />
+        <div className="grid gap-3 border-t border-line pt-5">
+          <h3 className="font-semibold">Situação</h3>
+          <SemesterStatus semester={semester} />
+        </div>
+      </section>
+
+      <section className="grid gap-3 card p-5 sm:p-6" aria-labelledby="apagar">
+        <h2 id="apagar" className="text-lg font-semibold tracking-tight">
+          Apagar semestre
         </h2>
-        <SemesterActions semester={semester} />
+        <DeleteSemester semester={semester} />
       </section>
     </>
   );

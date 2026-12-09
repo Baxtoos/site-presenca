@@ -75,6 +75,11 @@ export class ThresholdAlerts {
     }
 
     if (!result.notify || subject.archivedAt || subject.closedAt || options.silent) return;
+    const [semester] = await tx
+      .select({ isCurrent: schema.semesters.isCurrent })
+      .from(schema.semesters)
+      .where(eq(schema.semesters.id, subject.semesterId));
+    if (!semester?.isCurrent) return;
 
     const [user] = await tx.select({ emailVerifiedAt: users.emailVerifiedAt }).from(users);
     const emailOn = prefs?.emailEnabled ?? true;

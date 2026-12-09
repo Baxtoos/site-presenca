@@ -5,6 +5,7 @@ import {
   subjectCalendarSchema,
   subjectEvolutionSchema,
   subjectGradingSchema,
+  semesterSchema,
   subjectSchema,
 } from "@presenca/contracts";
 import type { Metadata } from "next";
@@ -88,11 +89,17 @@ export default async function SubjectPage({ params }: { params: Promise<{ id: st
     apiGet(`/v1/subjects/${id}/evolution`, subjectEvolutionSchema).catch(() => null),
   ]);
   const s = subject.summary;
+  const semester = await apiGet(`/v1/semesters/${subject.semesterId}`, semesterSchema).catch(
+    () => null,
+  );
 
   return (
     <>
       <PageHeader
-        back={{ href: `/semestres/${subject.semesterId}`, label: "← Semestre" }}
+        back={{
+          href: `/semestres/${subject.semesterId}`,
+          label: semester ? `← ${semester.label}` : "← Semestre",
+        }}
         iconTile={false}
         icon={
           <span
@@ -119,6 +126,16 @@ export default async function SubjectPage({ params }: { params: Promise<{ id: st
           </>
         )}
       </PageHeader>
+
+      {semester && !semester.isCurrent ? (
+        <p className="rounded-xl border border-line bg-surface-2 px-4 py-3 text-sm text-muted">
+          Esta matéria é de {semester.label}, um semestre desativado. Ela não aparece em Hoje e não
+          gera lembretes.{" "}
+          <Link href={`/semestres/${semester.id}#configuracoes`} className="text-accent underline">
+            Ativar o semestre
+          </Link>
+        </p>
+      ) : null}
 
       {subject.closure ? <ClosureResult subject={subject} /> : null}
 

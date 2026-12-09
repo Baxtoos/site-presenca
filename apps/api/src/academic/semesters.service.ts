@@ -11,13 +11,15 @@ import {
   type UpdateSemesterBody,
 } from "@presenca/contracts";
 import { schema, type Tx } from "@presenca/db";
-import { and, count, desc, eq, ne, sql } from "drizzle-orm";
+import { and, count, desc, eq, gt, lt, ne, or, sql } from "drizzle-orm";
 import { isUniqueViolation } from "../auth/user-mapper";
 import { assertVersioned } from "../common/versioning";
 import { DbService } from "../database/db.service";
 import { toSemester } from "./mappers";
 
-const { semesters, subjects } = schema;
+const { semesters, subjects, calendarExceptions, attendanceLogs } = schema;
+
+const brDate = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
 
 const labelTaken = () =>
   new ConflictException({
@@ -57,6 +59,7 @@ export class SemestersService {
             startsOn: body.startsOn,
             endsOn: body.endsOn,
             isCurrent: body.isCurrent,
+            status: body.isCurrent ? "active" : "archived",
           })
           .returning();
         return toSemester(row!, 0);
@@ -67,7 +70,19 @@ export class SemestersService {
     }
   }
 
+  /**
+   * Edita nome, datas e situação. Ativar torna o semestre o atual e desativa o atual anterior na
+   * mesma transação; desativar tira o "atual". O status segue o is_current (gatilho no banco).
+   */
   async update(id: string, expectedVersion: number, body: UpdateSemesterBody): Promise<Semester> {
+    const activate = body.isCurrent === true || body.status === "active";
+    const deactivate = body.isCurrent === false || body.status === "archived";
+    if (activate && deactivate) {
+      throw new UnprocessableEntityException({
+        code: AcademicErrorCode.semesterStatusConflict,
+        detail: "Escolha ativar ou desativar o semestre, não os dois.",
+      });
+    }
     try {
       return await this.db.tx(async (tx) => {
         const current = await this.load(tx, id);
@@ -78,12 +93,22 @@ export class SemestersService {
             errors: [{ path: "endsOn", message: "O fim precisa ser depois do início." }],
           });
         }
+        if (startsOn !== current.startsOn || endsOn !== current.endsOn) {
+          await this.assertNothingOutside(tx, id, startsOn, endsOn);
+        }
 
-        const patch: Partial<typeof semesters.$inferInsert> = { ...body };
-        if (body.status === "archived") patch.isCurrent = false;
-        if (body.isCurrent === true) {
+        const patch: Partial<typeof semesters.$inferInsert> = {};
+        if (body.label !== undefined) patch.label = body.label;
+        if (body.startsOn !== undefined) patch.startsOn = body.startsOn;
+        if (body.endsOn !== undefined) patch.endsOn = body.endsOn;
+        if (activate) {
+          patch.isCurrent = true;
           patch.status = "active";
           await this.unsetCurrent(tx, id);
+        }
+        if (deactivate) {
+          patch.isCurrent = false;
+          patch.status = "archived";
         }
 
         const rows = await tx
@@ -98,6 +123,77 @@ export class SemestersService {
       if (isUniqueViolation(error, "semesters_user_label_key")) throw labelTaken();
       throw error;
     }
+  }
+
+  /** Feriados e registros de aula precisam caber no período novo; nada fica órfão. */
+  private async assertNothingOutside(
+    tx: Tx,
+    id: string,
+    startsOn: string,
+    endsOn: string,
+  ): Promise<void> {
+    const [exceptions, logs] = [
+      await tx
+        .select({ startsOn: calendarExceptions.startsOn, endsOn: calendarExceptions.endsOn })
+        .from(calendarExceptions)
+        .where(
+          and(
+            eq(calendarExceptions.semesterId, id),
+            or(lt(calendarExceptions.startsOn, startsOn), gt(calendarExceptions.endsOn, endsOn)),
+          ),
+        )
+        .orderBy(calendarExceptions.startsOn),
+      await tx
+        .select({ classDate: attendanceLogs.classDate })
+        .from(attendanceLogs)
+        .innerJoin(subjects, eq(subjects.id, attendanceLogs.subjectId))
+        .where(
+          and(
+            eq(subjects.semesterId, id),
+            or(lt(attendanceLogs.classDate, startsOn), gt(attendanceLogs.classDate, endsOn)),
+          ),
+        )
+        .orderBy(attendanceLogs.classDate),
+    ];
+    if (exceptions.length === 0 && logs.length === 0) return;
+    const dates = [
+      ...logs.map((l) => l.classDate),
+      ...exceptions.flatMap((e) => [e.startsOn, e.endsOn]),
+    ]
+      .filter((d) => d < startsOn || d > endsOn)
+      .sort();
+    const parts = [
+      logs.length > 0
+        ? `${logs.length} ${logs.length === 1 ? "registro de aula" : "registros de aula"}`
+        : null,
+      exceptions.length > 0
+        ? `${exceptions.length} ${exceptions.length === 1 ? "feriado ou dia sem aula" : "feriados ou dias sem aula"}`
+        : null,
+    ].filter(Boolean);
+    const first = dates[0]!;
+    const last = dates[dates.length - 1]!;
+    throw new UnprocessableEntityException({
+      code: AcademicErrorCode.semesterDatesConflict,
+      detail: `O período novo deixaria de fora ${parts.join(" e ")} (de ${brDate(first)} a ${brDate(last)}). Ajuste as datas ou apague esses itens antes.`,
+      errors: [
+        ...(dates.some((d) => d < startsOn)
+          ? [
+              {
+                path: "startsOn",
+                message: `Há itens antes desta data (o primeiro em ${brDate(first)}).`,
+              },
+            ]
+          : []),
+        ...(dates.some((d) => d > endsOn)
+          ? [
+              {
+                path: "endsOn",
+                message: `Há itens depois desta data (o último em ${brDate(last)}).`,
+              },
+            ]
+          : []),
+      ],
+    });
   }
 
   async remove(id: string, expectedVersion: number): Promise<void> {
@@ -126,10 +222,11 @@ export class SemestersService {
     return row !== undefined;
   }
 
+  /** O atual anterior deixa de ser atual e fica desativado, com tudo o que tem. */
   private async unsetCurrent(tx: Tx, exceptId?: string): Promise<void> {
     await tx
       .update(semesters)
-      .set({ isCurrent: false })
+      .set({ isCurrent: false, status: "archived" })
       .where(
         exceptId
           ? and(eq(semesters.isCurrent, true), ne(semesters.id, exceptId))

@@ -172,7 +172,7 @@ export function SuapImport({
           {semesters.map((s) => (
             <option key={s.id} value={s.id}>
               Atualizar {s.label}
-              {s.isCurrent ? " (atual)" : ""}
+              {s.isCurrent ? " (atual)" : " (desativado)"}
             </option>
           ))}
         </select>

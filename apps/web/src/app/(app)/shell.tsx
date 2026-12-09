@@ -107,14 +107,22 @@ export function Sidebar({
 
       {semesterLabel ? (
         <section aria-labelledby="sidebar-materias" className="grid gap-1">
-          {}
-          <p
-            id="sidebar-materias"
-            className="truncate px-2 text-xs font-medium text-muted"
-            title={`Matérias de ${semesterLabel}`}
-          >
-            {semesterLabel}
-          </p>
+          <div className="flex items-center justify-between gap-2 px-2">
+            <p
+              id="sidebar-materias"
+              className="truncate text-xs font-medium text-muted"
+              title={`Matérias de ${semesterLabel}`}
+            >
+              {semesterLabel}
+            </p>
+            <Link
+              href="/semestres"
+              aria-label={`Trocar de semestre (atual: ${semesterLabel})`}
+              className="shrink-0 rounded px-1 text-xs font-medium text-accent hover:underline"
+            >
+              Trocar
+            </Link>
+          </div>
           {subjects.length > 0 ? (
             <ul className="grid gap-px">
               {subjects.map((s) => {
@@ -145,7 +153,14 @@ export function Sidebar({
             <p className="px-2 text-xs text-muted">Nenhuma matéria ainda.</p>
           )}
         </section>
-      ) : null}
+      ) : (
+        <section aria-label="Semestre" className="grid gap-1 px-2 text-xs text-muted">
+          <p>Nenhum semestre atual.</p>
+          <Link href="/semestres" className="font-medium text-accent hover:underline">
+            Escolher semestre
+          </Link>
+        </section>
+      )}
 
       <div className="mt-auto grid gap-2 border-t border-line pt-3">
         <ThemeSwitcher className="px-2" />

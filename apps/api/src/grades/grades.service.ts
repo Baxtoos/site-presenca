@@ -62,21 +62,31 @@ export class GradesService {
     @Inject(GRADING_AI) private readonly ai: GradingAi | null,
   ) {}
 
-  overview(): Promise<GradesOverview> {
+  /** Notas do semestre atual ou, com `semesterId`, de qualquer outro semestre da pessoa. */
+  overview(semesterId?: string): Promise<GradesOverview> {
     return this.db.tx(async (tx) => {
       const [current] = await tx
-        .select({ id: schema.semesters.id })
+        .select({
+          id: schema.semesters.id,
+          label: schema.semesters.label,
+          isCurrent: schema.semesters.isCurrent,
+        })
         .from(schema.semesters)
-        .where(eq(schema.semesters.isCurrent, true))
+        .where(
+          semesterId ? eq(schema.semesters.id, semesterId) : eq(schema.semesters.isCurrent, true),
+        )
         .limit(1);
-      if (!current) return { subjects: [] };
+      if (!current) {
+        if (semesterId) throw new NotFoundException({ detail: "Semestre não encontrado." });
+        return { semester: null, subjects: [] };
+      }
       const list = await tx
         .select()
         .from(subjects)
         .where(and(eq(subjects.semesterId, current.id), isNull(subjects.archivedAt)))
         .orderBy(asc(subjects.name));
       const ids = list.map((s) => s.id);
-      if (ids.length === 0) return { subjects: [] };
+      if (ids.length === 0) return { semester: current, subjects: [] };
       const [schemes, rows] = await inOrder([
         tx
           .select({ subjectId: gradingSchemes.subjectId, rules: gradingSchemes.rules })
@@ -85,6 +95,7 @@ export class GradesService {
         tx.select().from(evaluationItems).where(inArray(evaluationItems.subjectId, ids)),
       ]);
       return {
+        semester: current,
         subjects: list.map((s) => {
           const items = rows.filter((r) => r.subjectId === s.id);
           const raw = schemes.find((x) => x.subjectId === s.id);

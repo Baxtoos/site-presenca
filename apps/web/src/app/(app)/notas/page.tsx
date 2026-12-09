@@ -1,4 +1,8 @@
-import { GRADE_STATUS_LABEL, gradesOverviewSchema } from "@presenca/contracts";
+import {
+  GRADE_STATUS_LABEL,
+  gradesOverviewSchema,
+  semestersResponseSchema,
+} from "@presenca/contracts";
 import { formatGrade } from "@presenca/engine";
 import type { Metadata } from "next";
 import Link from "next/link";
@@ -9,12 +13,34 @@ import { suapScore } from "@/components/grades/official-grades";
 import { GRADE_STATUS_STYLE } from "@/lib/grades";
 import { ClosureBadge } from "@/components/subject-card";
 import { closureSummary } from "@/lib/closure";
+import { UrlSelect } from "@/components/calendar/url-select";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export const metadata: Metadata = { title: "Notas · Monitor de Presenças" };
 
-export default async function GradesPage() {
-  const overview = await apiGet("/v1/grades", gradesOverviewSchema).catch(() => null);
+export default async function GradesPage({
+  searchParams,
+}: {
+  searchParams: Promise<{ semestre?: string }>;
+}) {
+  const { semestre } = await searchParams;
+  const { semesters } = await apiGet("/v1/semesters", semestersResponseSchema);
+  const chosen = semestre && UUID.test(semestre) && semesters.some((s) => s.id === semestre);
+  const overview = await apiGet(
+    chosen ? `/v1/grades?semesterId=${semestre}` : "/v1/grades",
+    gradesOverviewSchema,
+  ).catch(() => null);
   const subjects = overview?.subjects ?? [];
+  const current = semesters.find((s) => s.isCurrent);
+  const options = [
+    ...(current ? [{ value: "", label: `${current.label} (atual)` }] : []),
+    ...semesters
+      .filter((s) => !s.isCurrent)
+      .sort((a, b) => b.startsOn.localeCompare(a.startsOn))
+      .map((s) => ({ value: s.id, label: `${s.label} (desativado)` })),
+  ];
+  if (!current) options.unshift({ value: "", label: "Escolha um semestre" });
 
   return (
     <>
@@ -23,13 +49,29 @@ export default async function GradesPage() {
         title="Notas"
         description="A situação de cada matéria: média, nota garantida e quanto falta para passar. Toque numa matéria para lançar notas ou simular."
       />
+      {semesters.length > 1 || (semesters.length === 1 && !current) ? (
+        <div className="max-w-xs">
+          <UrlSelect id="notas-semestre" label="Semestre" param="semestre" options={options} />
+        </div>
+      ) : null}
+      {overview?.semester && !overview.semester.isCurrent ? (
+        <p className="text-sm text-muted" role="status">
+          Mostrando as notas de {overview.semester.label}, um semestre desativado.
+        </p>
+      ) : null}
       {!overview ? (
         <p className="card p-6 text-sm text-muted">
           Não foi possível carregar as notas agora. Recarregue a página em instantes.
         </p>
       ) : subjects.length === 0 ? (
         <section className="card grid gap-3 p-6 text-sm">
-          <p className="text-muted">Cadastre o semestre e as matérias para acompanhar as notas.</p>
+          <p className="text-muted">
+            {overview.semester
+              ? `Nenhuma matéria em ${overview.semester.label}.`
+              : semesters.length > 0
+                ? "Nenhum semestre ativo. Escolha um semestre acima ou ative um em Semestres."
+                : "Cadastre o semestre e as matérias para acompanhar as notas."}
+          </p>
           <ButtonLink href="/semestres" variant="secondary" className="w-fit">
             Ir para Semestres
           </ButtonLink>

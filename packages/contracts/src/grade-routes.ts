@@ -3,6 +3,7 @@ import {
   evaluationItemParamsSchema,
   gradingAssistantRequestSchema,
   gradingAssistantResponseSchema,
+  gradesOverviewQuerySchema,
   gradesOverviewSchema,
   moodleGradeLinksBodySchema,
   moodleGradesSchema,
@@ -18,6 +19,7 @@ export const gradeRoutes = {
   gradesOverview: {
     method: "GET",
     path: "/v1/grades",
+    request: { query: gradesOverviewQuerySchema },
     summary:
       "Notas de todas as matérias do semestre atual numa chamada só (situação e quanto falta)",
     tag: "Notas",

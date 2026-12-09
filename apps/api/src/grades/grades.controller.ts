@@ -8,6 +8,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
   Res,
 } from "@nestjs/common";
 import {
@@ -21,6 +22,8 @@ import {
   scoreBodySchema,
   type SubjectGrading,
   type GradesOverview,
+  type GradesOverviewQuery,
+  gradesOverviewQuerySchema,
 } from "@presenca/contracts";
 import type { FastifyReply } from "fastify";
 import { IfMatchVersion, setEtag } from "../common/versioning";
@@ -47,8 +50,10 @@ export class GradesController {
   }
 
   @Get("grades")
-  overview(): Promise<GradesOverview> {
-    return this.grades.overview();
+  overview(
+    @Query(new ZodPipe(gradesOverviewQuerySchema)) query: GradesOverviewQuery,
+  ): Promise<GradesOverview> {
+    return this.grades.overview(query.semesterId);
   }
 
   @Get("subjects/:id/grading")

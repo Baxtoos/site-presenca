@@ -271,4 +271,6 @@ export const AcademicErrorCode = {
   subjectNotInSemester: "SUBJECT_NOT_IN_SEMESTER",
   versionMismatch: "VERSION_MISMATCH",
   versionRequired: "VERSION_REQUIRED",
+  semesterDatesConflict: "SEMESTER_DATES_CONFLICT",
+  semesterStatusConflict: "SEMESTER_STATUS_CONFLICT",
 } as const;

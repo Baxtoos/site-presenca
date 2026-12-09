@@ -40,6 +40,7 @@ export async function enqueueGradeChecks(pool: Pool, now: Date): Promise<number>
             coalesce(p.push_enabled, false) as "pushOn",
             (coalesce(p.email_enabled, true) and u.email_verified_at is not null) as "emailOk"
        from app.subjects s
+       join app.semesters se on se.id = s.semester_id and se.is_current
        join app.users u on u.id = s.user_id and u.status = 'active'
        left join app.notification_preferences p on p.user_id = s.user_id
       where s.suap_grades is not null and s.closed_at is null

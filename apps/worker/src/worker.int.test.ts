@@ -380,6 +380,21 @@ describe("lembrete de chamada", () => {
     expect(await reminderLogs(s.userId)).toHaveLength(2);
   });
 
+  it("semestre desativado não entra no lembrete de chamada", async () => {
+    const s = await student({ prefs: { checkin_reminder: "daily", checkin_time: "21:00" } });
+    await inTx(db.pools.app_api, { userId: s.userId }, (c) =>
+      c.query(
+        `update semesters set is_current = false
+          where id = (select semester_id from subjects where id = $1)`,
+        [s.subjectId],
+      ),
+    );
+    await enqueueReminders(worker, WED_2110);
+    expect(await reminderLogs(s.userId)).toEqual([
+      { channel: "in_app", status: "skipped", payload: {} },
+    ]);
+  });
+
   it("matéria encerrada não entra no lembrete de chamada", async () => {
     const s = await student({ prefs: { checkin_reminder: "daily", checkin_time: "21:00" } });
     await closeSubject(s);

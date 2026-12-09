@@ -42,6 +42,7 @@ export const semesters = app.table(
       .where(sql`${t.isCurrent}`),
     check("semesters_dates_chk", sql`${t.endsOn} > ${t.startsOn}`),
     check("semesters_label_chk", sql`char_length(${t.label}) between 1 and 20`),
+    check("semesters_current_status_chk", sql`(${t.status} = 'active') = ${t.isCurrent}`),
   ],
 );
 

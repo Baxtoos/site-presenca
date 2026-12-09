@@ -1,10 +1,12 @@
 import {
+  gradesOverviewSchema,
   meResponseSchema,
   problemSchema,
   semesterSchema,
   semestersResponseSchema,
   subjectSchema,
   subjectsResponseSchema,
+  todayResponseSchema,
 } from "@presenca/contracts";
 import { inTx } from "@presenca/db/testing";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
@@ -172,6 +174,211 @@ describe("semestres", () => {
       label: s.label,
       version: 1,
     });
+  });
+});
+
+describe("semestre atual e isolamento", () => {
+  const h = (v: number) => ({ headers: { "if-match": `"${v}"` } });
+  const get = async (b: Browser, id: string) =>
+    semesterSchema.parse((await b.request("GET", `/v1/semesters/${id}`)).json());
+  const subjectsOf = async (b: Browser, id: string) =>
+    subjectsResponseSchema.parse((await b.request("GET", `/v1/semesters/${id}/subjects`)).json())
+      .subjects;
+  const addSubject = async (b: Browser, semesterId: string, name: string) => {
+    const res = await b.request("POST", `/v1/semesters/${semesterId}/subjects`, {
+      ...CALCULO,
+      name,
+    });
+    expect(res.statusCode).toBe(201);
+    return subjectSchema.parse(res.json());
+  };
+
+  it("ativar outro semestre desativa o atual anterior na mesma operação, sem perder nada", async () => {
+    const { b } = await student();
+    const a = await createSemester(b, { label: "A", isCurrent: true });
+    const subject = await addSubject(b, a.id, "Cálculo II");
+    const holiday = await b.request("POST", `/v1/semesters/${a.id}/exceptions`, {
+      startsOn: "2026-09-07",
+      endsOn: "2026-09-07",
+      kind: "holiday",
+      label: "Independência",
+    });
+    expect(holiday.statusCode).toBe(201);
+
+    const bSem = await createSemester(b, { label: "B" });
+    expect(bSem).toMatchObject({ isCurrent: false, status: "archived" });
+
+    const activated = await b.request(
+      "PATCH",
+      `/v1/semesters/${bSem.id}`,
+      { isCurrent: true },
+      h(1),
+    );
+    expect(activated.statusCode).toBe(200);
+    expect(activated.json()).toMatchObject({ isCurrent: true, status: "active" });
+    const oldA = await get(b, a.id);
+    expect(oldA).toMatchObject({ isCurrent: false, status: "archived", subjectsCount: 1 });
+    expect((await subjectsOf(b, a.id)).map((s) => [s.id, s.name])).toEqual([
+      [subject.id, "Cálculo II"],
+    ]);
+    const exceptions = (await b.request("GET", `/v1/semesters/${a.id}/exceptions`)).json<{
+      exceptions: unknown[];
+    }>();
+    expect(exceptions.exceptions).toHaveLength(1);
+
+    const back = await b.request(
+      "PATCH",
+      `/v1/semesters/${a.id}`,
+      { isCurrent: true },
+      h(oldA.version),
+    );
+    expect(back.json()).toMatchObject({ isCurrent: true, status: "active" });
+    expect(await get(b, bSem.id)).toMatchObject({ isCurrent: false, status: "archived" });
+    const list = semestersResponseSchema.parse((await b.request("GET", "/v1/semesters")).json());
+    expect(list.semesters.filter((s) => s.isCurrent).map((s) => s.label)).toEqual(["A"]);
+  });
+
+  it("desativar o atual deixa a pessoa sem semestre atual; ativar e desativar juntos é recusado", async () => {
+    const { b } = await student();
+    const a = await createSemester(b, { isCurrent: true });
+    const both = await b.request(
+      "PATCH",
+      `/v1/semesters/${a.id}`,
+      { isCurrent: true, status: "archived" },
+      h(1),
+    );
+    expect(both.statusCode).toBe(422);
+    expect(problem(both).code).toBe("SEMESTER_STATUS_CONFLICT");
+    const off = await b.request("PATCH", `/v1/semesters/${a.id}`, { status: "archived" }, h(1));
+    expect(off.json()).toMatchObject({ isCurrent: false, status: "archived" });
+    const list = semestersResponseSchema.parse((await b.request("GET", "/v1/semesters")).json());
+    expect(list.semesters.some((s) => s.isCurrent)).toBe(false);
+  });
+
+  it("renomeia; nome de outro semestre seu é 409, mas outra pessoa pode usar o mesmo nome", async () => {
+    const alice = await student();
+    const bob = await student();
+    await createSemester(alice.b, { label: "2026.1" });
+    const second = await createSemester(alice.b, { label: "2026.2" });
+    const taken = await alice.b.request(
+      "PATCH",
+      `/v1/semesters/${second.id}`,
+      { label: "2026.1" },
+      h(1),
+    );
+    expect(taken.statusCode).toBe(409);
+    expect(problem(taken).code).toBe("SEMESTER_LABEL_TAKEN");
+    const empty = await alice.b.request(
+      "PATCH",
+      `/v1/semesters/${second.id}`,
+      { label: "   " },
+      h(1),
+    );
+    expect(empty.statusCode).toBe(422);
+    const renamed = await alice.b.request(
+      "PATCH",
+      `/v1/semesters/${second.id}`,
+      { label: "  Segundo  " },
+      h(1),
+    );
+    expect(renamed.json()).toMatchObject({ label: "Segundo", version: 2 });
+    await createSemester(bob.b, { label: "2026.1" });
+  });
+
+  it("datas: muda o período, recusa invertido e não deixa feriado ou registro de aula de fora", async () => {
+    const { b } = await student();
+    const s = await createSemester(b, { isCurrent: true });
+    const subject = await addSubject(b, s.id, "Física");
+    const wed = subject.schedules.find((x) => x.weekday === 3)!;
+    const log = await b.request(
+      "POST",
+      "/v1/attendance",
+      { subjectId: subject.id, scheduleId: wed.id, classDate: "2026-08-05", status: "absent" },
+      { headers: { "idempotency-key": crypto.randomUUID() } },
+    );
+    expect(log.statusCode, log.body).toBe(201);
+    await b.request("POST", `/v1/semesters/${s.id}/exceptions`, {
+      startsOn: "2026-12-08",
+      endsOn: "2026-12-08",
+      kind: "no_classes",
+      label: "Recesso",
+    });
+
+    const late = await b.request(
+      "PATCH",
+      `/v1/semesters/${s.id}`,
+      { startsOn: "2026-08-10" },
+      h(1),
+    );
+    expect(late.statusCode).toBe(422);
+    expect(problem(late)).toMatchObject({ code: "SEMESTER_DATES_CONFLICT" });
+    expect(problem(late).detail).toContain("1 registro de aula");
+    expect(problem(late).errors?.map((e) => e.path)).toEqual(["startsOn"]);
+
+    const early = await b.request("PATCH", `/v1/semesters/${s.id}`, { endsOn: "2026-12-01" }, h(1));
+    expect(early.statusCode).toBe(422);
+    expect(problem(early).detail).toContain("1 feriado ou dia sem aula");
+    expect(problem(early).errors?.map((e) => e.path)).toEqual(["endsOn"]);
+
+    const inverted = await b.request(
+      "PATCH",
+      `/v1/semesters/${s.id}`,
+      { startsOn: "2026-12-20", endsOn: "2026-12-19" },
+      h(1),
+    );
+    expect(inverted.statusCode).toBe(422);
+    expect(problem(inverted).errors?.[0]?.path).toBe("endsOn");
+
+    const ok = await b.request(
+      "PATCH",
+      `/v1/semesters/${s.id}`,
+      { startsOn: "2026-08-01", endsOn: "2026-12-20" },
+      h(1),
+    );
+    expect(ok.statusCode).toBe(200);
+    expect(ok.json()).toMatchObject({ startsOn: "2026-08-01", endsOn: "2026-12-20", version: 2 });
+  });
+
+  it("Hoje e notas só olham o semestre atual, mesmo com outro semestre nas mesmas datas", async () => {
+    const { b } = await student();
+    const a = await createSemester(b, { label: "Atual", isCurrent: true });
+    const old = await createSemester(b, { label: "Antigo" });
+    const mine = await addSubject(b, a.id, "Cálculo II");
+    const other = await addSubject(b, old.id, "Cálculo II");
+    expect(other.id).not.toBe(mine.id);
+
+    const today = async () =>
+      todayResponseSchema
+        .parse((await b.request("GET", "/v1/today")).json())
+        .classes.map((c) => c.subject.id);
+    expect(await today()).toEqual([mine.id]);
+
+    const overview = gradesOverviewSchema.parse((await b.request("GET", "/v1/grades")).json());
+    expect(overview.semester).toMatchObject({ id: a.id, isCurrent: true });
+    expect(overview.subjects.map((s) => s.subjectId)).toEqual([mine.id]);
+    const oldOverview = gradesOverviewSchema.parse(
+      (await b.request("GET", `/v1/grades?semesterId=${old.id}`)).json(),
+    );
+    expect(oldOverview.semester).toMatchObject({ id: old.id, label: "Antigo", isCurrent: false });
+    expect(oldOverview.subjects.map((s) => s.subjectId)).toEqual([other.id]);
+
+    await b.request("PATCH", `/v1/semesters/${old.id}`, { isCurrent: true }, h(old.version));
+    expect(await today()).toEqual([other.id]);
+    expect((await subjectsOf(b, a.id)).map((s) => s.id)).toEqual([mine.id]);
+  });
+
+  it("o banco mantém o status preso ao 'atual', mesmo gravando direto", async () => {
+    const { b, userId } = await student();
+    const s = await createSemester(b, { isCurrent: true });
+    const status = await inTx(env.db.pools.app_api, { userId }, async (c) => {
+      await c.query("update semesters set status = 'archived' where id = $1", [s.id]);
+      const { rows } = await c.query<{ status: string; is_current: boolean }>(
+        "select status, is_current from semesters where id = $1",
+        [s.id],
+      );
+      return rows[0];
+    });
+    expect(status).toEqual({ status: "active", is_current: true });
   });
 });
 

@@ -58,6 +58,13 @@ export default async function Home() {
         icon={hour < 18 ? <SunIcon size={26} /> : <MoonIcon size={26} />}
         eyebrow={current ? `${greeting} · Semestre ${current.label}` : "Bem-vinda(o)"}
         title={`Olá, ${firstName}`}
+        actions={
+          current ? (
+            <ButtonLink href="/semestres" variant="ghost" className="lg:hidden">
+              Trocar semestre
+            </ButtonLink>
+          ) : undefined
+        }
         description={
           current && subjects.length > 0
             ? [
@@ -87,17 +94,41 @@ export default async function Home() {
             <SemesterIcon size={26} />
           </div>
           <div className="grid gap-1.5">
-            <h2 className="text-xl font-semibold tracking-tight">Comece pelo seu semestre</h2>
-            <p className="max-w-prose text-[15px] text-muted">
-              Cadastre o semestre e as matérias com a regra de faltas de cada uma. O app passa a
-              mostrar quantas faltas você ainda pode ter.
-            </p>
+            {semesters.length > 0 ? (
+              <>
+                <h2 className="text-xl font-semibold tracking-tight">Nenhum semestre ativo</h2>
+                <p className="max-w-prose text-[15px] text-muted">
+                  Seus semestres anteriores continuam salvos, com matérias e presenças. Ative um
+                  deles ou crie o semestre que você está cursando agora para voltar a ver as aulas
+                  de hoje e receber lembretes.
+                </p>
+              </>
+            ) : (
+              <>
+                <h2 className="text-xl font-semibold tracking-tight">Comece pelo seu semestre</h2>
+                <p className="max-w-prose text-[15px] text-muted">
+                  Cadastre o semestre e as matérias com a regra de faltas de cada uma. O app passa a
+                  mostrar quantas faltas você ainda pode ter.
+                </p>
+              </>
+            )}
           </div>
           <div className="flex flex-wrap items-center gap-3">
-            <ButtonLink href="/semestres">Criar meu semestre</ButtonLink>
-            <ButtonLink href="/importar" variant="ghost">
-              ou importe a grade de um colega
-            </ButtonLink>
+            {semesters.length > 0 ? (
+              <>
+                <ButtonLink href="/semestres">Ver meus semestres</ButtonLink>
+                <ButtonLink href="/semestres#novo" variant="ghost">
+                  Criar um novo semestre
+                </ButtonLink>
+              </>
+            ) : (
+              <>
+                <ButtonLink href="/semestres">Criar meu semestre</ButtonLink>
+                <ButtonLink href="/importar" variant="ghost">
+                  ou importe a grade de um colega
+                </ButtonLink>
+              </>
+            )}
           </div>
         </section>
       ) : subjects.length === 0 ? (

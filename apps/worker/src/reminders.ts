@@ -24,7 +24,7 @@ export async function pendingClasses(
             s.name
        from app.subject_schedules sc
        join app.subjects s on s.id = sc.subject_id and s.archived_at is null and s.closed_at is null
-       join app.semesters se on se.id = s.semester_id and se.status = 'active'
+       join app.semesters se on se.id = s.semester_id and se.is_current and se.status = 'active'
       cross join unnest($2::date[]) as d(day)
       where sc.user_id = $1
         and sc.weekday = extract(isodow from d.day)

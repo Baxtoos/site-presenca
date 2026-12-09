@@ -244,7 +244,16 @@ export const moodleGradeLinksBodySchema = z.object({
 });
 export type MoodleGradeLinksBody = z.infer<typeof moodleGradeLinksBodySchema>;
 
+export const gradesOverviewQuerySchema = z.object({
+  semesterId: z.uuid({ error: "Semestre inválido." }).optional(),
+});
+export type GradesOverviewQuery = z.infer<typeof gradesOverviewQuerySchema>;
+
 export const gradesOverviewSchema = z.object({
+  semester: z
+    .object({ id: z.uuid(), label: z.string(), isCurrent: z.boolean() })
+    .nullable()
+    .default(null),
   subjects: z.array(
     z.object({
       subjectId: z.uuid(),

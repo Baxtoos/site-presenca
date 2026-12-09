@@ -156,11 +156,13 @@ export function ButtonLink({
   children,
   variant = "primary",
   className = "",
+  "aria-label": ariaLabel,
 }: {
   href: string;
   children: ReactNode;
   variant?: "primary" | "secondary" | "ghost";
   className?: string;
+  "aria-label"?: string;
 }) {
   const styles = {
     primary: "bg-accent text-accent-ink shadow-sm hover:bg-accent/90",
@@ -170,6 +172,7 @@ export function ButtonLink({
   return (
     <Link
       href={href}
+      aria-label={ariaLabel}
       className={`inline-flex min-h-11 w-fit items-center justify-center gap-1.5 rounded-md px-3.5 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent sm:min-h-10 ${styles} ${className}`}
     >
       {children}

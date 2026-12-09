@@ -46,6 +46,7 @@ export class TodayService {
         .from(semesters)
         .where(
           and(
+            eq(semesters.isCurrent, true),
             eq(semesters.status, "active"),
             lte(semesters.startsOn, date),
             gte(semesters.endsOn, date),
