@@ -5,6 +5,7 @@ import {
   date,
   foreignKey,
   index,
+  integer,
   jsonb,
   numeric,
   smallint,
@@ -68,6 +69,14 @@ export const subjects = app.table(
     archivedAt: timestamp({ withTimezone: true }),
     suapGrades: jsonb(),
     suapGradesAt: timestamp({ withTimezone: true }),
+    closedAt: timestamp({ withTimezone: true }),
+    closureOutcome: text(),
+    closureReason: text(),
+    closureScale: smallint(),
+    closureAverage: integer(),
+    closureExamScore: integer(),
+    closureFinalScore: integer(),
+    closureNeededOnExam: integer(),
     version: version(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
@@ -97,6 +106,25 @@ export const subjects = app.table(
       end, false)`,
     ),
     check("subjects_total_classes_chk", sql`${t.totalClasses} is null or ${t.totalClasses} > 0`),
+    check(
+      "subjects_closure_chk",
+      sql`coalesce(case when ${t.closedAt} is null then
+        ${t.closureOutcome} is null and ${t.closureReason} is null and ${t.closureScale} is null
+        and ${t.closureAverage} is null and ${t.closureExamScore} is null and ${t.closureFinalScore} is null
+        and ${t.closureNeededOnExam} is null
+      else
+        ${t.closureOutcome} in ('aprovado', 'recuperacao', 'reprovado')
+        and ${t.closureScale} in (10, 100)
+        and (${t.closureReason} is null) = (${t.closureOutcome} <> 'reprovado')
+        and coalesce(${t.closureReason} in ('attendance', 'grade', 'both'), true)
+        and (${t.closureAverage} is not null or ${t.closureReason} in ('attendance', 'both'))
+        and coalesce(${t.closureAverage} between 0 and ${t.closureScale} * 100, true)
+        and coalesce(${t.closureExamScore} between 0 and ${t.closureScale} * 100, true)
+        and coalesce(${t.closureFinalScore} between 0 and ${t.closureScale} * 100, true)
+        and (${t.closureNeededOnExam} is null or (${t.closureOutcome} = 'recuperacao'
+             and ${t.closureNeededOnExam} between 0 and ${t.closureScale} * 100))
+      end, false)`,
+    ),
   ],
 );
 

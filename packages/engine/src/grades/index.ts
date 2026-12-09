@@ -1,5 +1,6 @@
 export { type Expr, FormulaError, formulaRefs, parseFormula } from "./formula";
 export {
+  examGrade,
   type EvaluationItem,
   formatGrade,
   type GradeGroup,

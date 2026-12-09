@@ -74,7 +74,7 @@ export class ThresholdAlerts {
         });
     }
 
-    if (!result.notify || subject.archivedAt || options.silent) return;
+    if (!result.notify || subject.archivedAt || subject.closedAt || options.silent) return;
 
     const [user] = await tx.select({ emailVerifiedAt: users.emailVerifiedAt }).from(users);
     const emailOn = prefs?.emailEnabled ?? true;

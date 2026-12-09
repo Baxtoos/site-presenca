@@ -15,7 +15,8 @@ import { EvolutionCharts } from "@/components/charts/evolution-charts";
 import { GradeBadge } from "@/components/grades/grade-badge";
 import { GradesPanel } from "@/components/grades/grades-panel";
 import { BookIcon, ChevronRightIcon, SettingsIcon } from "@/components/icons";
-import { RiskLine } from "@/components/subject-card";
+import { ClosureLine, RiskLine } from "@/components/subject-card";
+import { CloseSubjectSection, ClosureResult } from "@/components/closure/closure-panel";
 import { ButtonLink, PageHeader } from "@/components/ui";
 import { apiGet } from "@/lib/api-server";
 import {
@@ -109,9 +110,17 @@ export default async function SubjectPage({ params }: { params: Promise<{ id: st
           </ButtonLink>
         }
       >
-        <RiskLine summary={s} unitsPerClass={subject.unitsPerClass} className="text-[15px]" />
-        {grading.summary ? <GradeBadge status={grading.summary.status} /> : null}
+        {subject.closure ? (
+          <ClosureLine closure={subject.closure} />
+        ) : (
+          <>
+            <RiskLine summary={s} unitsPerClass={subject.unitsPerClass} className="text-[15px]" />
+            {grading.summary ? <GradeBadge status={grading.summary.status} /> : null}
+          </>
+        )}
       </PageHeader>
+
+      {subject.closure ? <ClosureResult subject={subject} /> : null}
 
       <section className="card p-5 sm:p-6" aria-label="Resumo de faltas">
         <dl className="grid grid-cols-2 gap-4 sm:grid-cols-4">
@@ -164,6 +173,8 @@ export default async function SubjectPage({ params }: { params: Promise<{ id: st
           <EvolutionCharts data={evolution} />
         </section>
       ) : null}
+
+      {subject.closure ? null : <CloseSubjectSection subject={subject} />}
 
       <details className="group card p-5 sm:p-6">
         <summary className="cursor-pointer list-none font-semibold marker:hidden">

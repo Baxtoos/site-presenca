@@ -176,6 +176,13 @@
       "when": 1796151420255,
       "tag": "0024_lembrete_de_nota",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1796828975418,
+      "tag": "0025_encerramento_de_materia",
+      "breakpoints": true
     }
   ]
 }

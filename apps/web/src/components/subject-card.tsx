@@ -3,6 +3,7 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { GradeBadge } from "@/components/grades/grade-badge";
 import { AlertIcon } from "@/components/icons";
+import { CLOSURE_LABEL, CLOSURE_STYLE, closureSummary } from "@/lib/closure";
 import { plural, RISK_STYLE, SUBJECT_COLOR_CLASS, WEEKDAYS_SHORT } from "@/lib/format";
 
 type Summary = Subject["summary"];
@@ -58,6 +59,32 @@ export function RiskLine({
   );
 }
 
+export function ClosureBadge({ closure }: { closure: NonNullable<Subject["closure"]> }) {
+  return (
+    <span
+      className={`shrink-0 rounded-full px-2 py-0.5 text-xs font-semibold ${CLOSURE_STYLE[closure.outcome].badge}`}
+      data-testid="selo-encerramento"
+    >
+      {CLOSURE_LABEL[closure.outcome]}
+    </span>
+  );
+}
+
+export function ClosureLine({
+  closure,
+  className = "",
+}: {
+  closure: NonNullable<Subject["closure"]>;
+  className?: string;
+}) {
+  return (
+    <p className={`flex flex-wrap items-center gap-2 text-sm ${className}`}>
+      <ClosureBadge closure={closure} />
+      <span>Matéria encerrada. {closureSummary(closure)}</span>
+    </p>
+  );
+}
+
 export function SubjectCard({ subject, hint }: { subject: Subject; hint?: string }) {
   const s = subject.summary;
   const width = Math.min(100, s.consumptionPct);
@@ -82,7 +109,11 @@ export function SubjectCard({ subject, hint }: { subject: Subject; hint?: string
             {[subject.professor, days || "sem horário na grade"].filter(Boolean).join(" · ")}
           </p>
         </div>
-        {subject.gradeStatus ? <GradeBadge status={subject.gradeStatus} /> : null}
+        {subject.closure ? (
+          <ClosureBadge closure={subject.closure} />
+        ) : subject.gradeStatus ? (
+          <GradeBadge status={subject.gradeStatus} />
+        ) : null}
       </div>
 
       <div className="grid gap-1.5">
@@ -108,8 +139,14 @@ export function SubjectCard({ subject, hint }: { subject: Subject; hint?: string
         </div>
       </div>
 
-      <RiskLine summary={s} unitsPerClass={subject.unitsPerClass} className="text-sm" />
-      {hint ? <p className="text-xs text-muted">{hint}</p> : null}
+      {subject.closure ? (
+        <p className="text-sm">Matéria encerrada. {closureSummary(subject.closure)}</p>
+      ) : (
+        <>
+          <RiskLine summary={s} unitsPerClass={subject.unitsPerClass} className="text-sm" />
+          {hint ? <p className="text-xs text-muted">{hint}</p> : null}
+        </>
+      )}
     </Link>
   );
 }

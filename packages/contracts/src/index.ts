@@ -1,4 +1,5 @@
 export * from "./auth";
+export * from "./closure";
 export * from "./academic";
 export * from "./attendance";
 export * from "./notifications";

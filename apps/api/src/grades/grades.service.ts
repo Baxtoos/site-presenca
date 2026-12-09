@@ -29,6 +29,7 @@ import { DbService } from "../database/db.service";
 import { applySuapScoresTx, syncSuapSchemeTx } from "../sharing/suap-grades";
 import { cancelTaskNotifications } from "../tasks/tasks.service";
 import { GRADING_AI, type GradingAi } from "./assistant.service";
+import { closureFromRow } from "../academic/mappers";
 
 const { gradingSchemes, evaluationItems, subjects, tasks, users } = schema;
 
@@ -70,12 +71,7 @@ export class GradesService {
         .limit(1);
       if (!current) return { subjects: [] };
       const list = await tx
-        .select({
-          id: subjects.id,
-          name: subjects.name,
-          suapGrades: subjects.suapGrades,
-          suapGradesAt: subjects.suapGradesAt,
-        })
+        .select()
         .from(subjects)
         .where(and(eq(subjects.semesterId, current.id), isNull(subjects.archivedAt)))
         .orderBy(asc(subjects.name));
@@ -107,6 +103,7 @@ export class GradesService {
             passing: rules?.success ? rules.data.passing : null,
             summary,
             official: officialOf(s),
+            closure: closureFromRow(s),
             scored: items.filter((i) => i.score !== null).length,
             total: items.length,
           };

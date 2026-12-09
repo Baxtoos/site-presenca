@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { gradeStatusSchema } from "./grades";
+import { subjectClosureSchema } from "./closure";
 
 export const isoDateSchema = z.iso.date({ error: "Use uma data válida (AAAA-MM-DD)." });
 
@@ -230,6 +231,7 @@ export const subjectSchema = z.object({
   summary: subjectSummarySchema,
   /** Situação da nota (null sem regra de cálculo). Default: tolera API antiga durante o deploy. */
   gradeStatus: gradeStatusSchema.nullable().default(null),
+  closure: subjectClosureSchema.nullable().default(null),
 });
 export type Subject = z.output<typeof subjectSchema>;
 export const subjectsResponseSchema = z.object({ subjects: z.array(subjectSchema) });

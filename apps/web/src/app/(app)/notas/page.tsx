@@ -7,6 +7,8 @@ import { ButtonLink, PageHeader } from "@/components/ui";
 import { apiGet } from "@/lib/api-server";
 import { suapScore } from "@/components/grades/official-grades";
 import { GRADE_STATUS_STYLE } from "@/lib/grades";
+import { ClosureBadge } from "@/components/subject-card";
+import { closureSummary } from "@/lib/closure";
 
 export const metadata: Metadata = { title: "Notas · Monitor de Presenças" };
 
@@ -45,7 +47,9 @@ export default async function GradesPage() {
                 >
                   <span className="flex flex-wrap items-center gap-2">
                     <span className="flex-1 font-semibold">{s.name}</span>
-                    {summary ? (
+                    {s.closure ? (
+                      <ClosureBadge closure={s.closure} />
+                    ) : summary ? (
                       <span
                         className={`rounded-full px-2.5 py-0.5 text-xs font-semibold ${GRADE_STATUS_STYLE[summary.status]}`}
                       >
@@ -54,6 +58,9 @@ export default async function GradesPage() {
                     ) : null}
                     <ChevronRightIcon size={18} className="text-muted" />
                   </span>
+                  {s.closure ? (
+                    <span className="text-sm">Encerrada. {closureSummary(s.closure)}</span>
+                  ) : null}
                   {s.official ? (
                     <span className="text-sm text-muted" data-testid="nota-suap-resumo">
                       SUAP: média{" "}

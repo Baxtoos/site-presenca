@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { subjectClosureSchema } from "./closure";
 
 const keySchema = z
   .string()
@@ -251,6 +252,7 @@ export const gradesOverviewSchema = z.object({
       passing: z.number().int().nullable(),
       summary: gradeSummarySchema.nullable(),
       official: suapGradesSchema.extend({ syncedAt: z.string() }).nullable().default(null),
+      closure: subjectClosureSchema.nullable().default(null),
       scored: z.number().int(),
       total: z.number().int(),
     }),

@@ -1,4 +1,5 @@
 import type {
+  SubjectClosure,
   CalendarExceptionDto,
   ScheduleBody,
   Schedule,
@@ -101,6 +102,21 @@ export function toSubject(
     schedules: schedules.map(toSchedule),
     summary: summarize(rulesFromRow(row), totals),
     gradeStatus,
+    closure: closureFromRow(row),
+  };
+}
+
+export function closureFromRow(row: SubjectRow): SubjectClosure | null {
+  if (!row.closedAt || !row.closureOutcome || !row.closureScale) return null;
+  return {
+    closedAt: row.closedAt.toISOString(),
+    outcome: row.closureOutcome as SubjectClosure["outcome"],
+    reason: (row.closureReason as SubjectClosure["reason"]) ?? null,
+    scale: row.closureScale === 100 ? 100 : 10,
+    average: row.closureAverage,
+    examScore: row.closureExamScore,
+    finalScore: row.closureFinalScore,
+    neededOnExam: row.closureNeededOnExam,
   };
 }
 

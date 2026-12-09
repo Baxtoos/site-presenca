@@ -42,7 +42,7 @@ export async function enqueueGradeChecks(pool: Pool, now: Date): Promise<number>
        from app.subjects s
        join app.users u on u.id = s.user_id and u.status = 'active'
        left join app.notification_preferences p on p.user_id = s.user_id
-      where s.suap_grades is not null
+      where s.suap_grades is not null and s.closed_at is null
       limit 5000`,
   );
 

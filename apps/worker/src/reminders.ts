@@ -23,7 +23,7 @@ export async function pendingClasses(
     `select s.id as "subjectId", sc.id as "scheduleId", to_char(d.day, 'YYYY-MM-DD') as "classDate",
             s.name
        from app.subject_schedules sc
-       join app.subjects s on s.id = sc.subject_id and s.archived_at is null
+       join app.subjects s on s.id = sc.subject_id and s.archived_at is null and s.closed_at is null
        join app.semesters se on se.id = s.semester_id and se.status = 'active'
       cross join unnest($2::date[]) as d(day)
       where sc.user_id = $1

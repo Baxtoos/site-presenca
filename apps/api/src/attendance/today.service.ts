@@ -58,7 +58,13 @@ export class TodayService {
       const subjectRows = await tx
         .select()
         .from(subjects)
-        .where(and(inArray(subjects.semesterId, semesterIds), isNull(subjects.archivedAt)));
+        .where(
+          and(
+            inArray(subjects.semesterId, semesterIds),
+            isNull(subjects.archivedAt),
+            isNull(subjects.closedAt),
+          ),
+        );
       if (subjectRows.length === 0) return { ...base, classes: [], exceptions: [] };
       const subjectIds = subjectRows.map((s) => s.id);
 

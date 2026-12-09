@@ -41,3 +41,13 @@ export {
 export { brazilHolidays, brazilHolidaysBetween, easterSunday, type Holiday } from "./holidays";
 export { formatLocalDateTimeBR, localParts, zonedTimeToUtc, type LocalParts } from "./timezone";
 export * from "./grades";
+export {
+  ClosureInputError,
+  DEFAULT_EXAM_FORMULA,
+  evaluateSubjectClosure,
+  type ClosureInput,
+  type ClosureOutcome,
+  type ClosureReason,
+  type ClosureResult,
+  type ClosureRules,
+} from "./closure";

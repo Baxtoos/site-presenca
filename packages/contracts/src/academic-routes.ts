@@ -1,3 +1,4 @@
+import { closeSubjectBodySchema, closurePreviewSchema } from "./closure";
 import {
   calendarExceptionSchema,
   createSemesterBodySchema,
@@ -107,6 +108,45 @@ export const academicRoutes = {
     ifMatch: true,
     request: { params: idParamsSchema, body: subjectBodySchema },
     responses: { 200: { description: "Atualizada", schema: subjectSchema }, 404: notFound },
+  },
+  previewSubjectClosure: {
+    method: "GET",
+    path: "/v1/subjects/:id/closure",
+    summary:
+      "Prévia do encerramento: presença, média (avaliações em branco contam como 0), regra de exame e sugestão do SUAP",
+    tag: "Matérias",
+    auth: true,
+    request: { params: idParamsSchema },
+    responses: { 200: { description: "Prévia", schema: closurePreviewSchema }, 404: notFound },
+  },
+  closeSubject: {
+    method: "POST",
+    path: "/v1/subjects/:id/close",
+    summary:
+      "Encerra a matéria (ou conclui depois da recuperação) e grava o resultado: aprovado, em recuperação ou reprovado",
+    tag: "Matérias",
+    auth: true,
+    ifMatch: true,
+    request: { params: idParamsSchema, body: closeSubjectBodySchema },
+    responses: {
+      200: { description: "Encerrada (ETag com a versão)", schema: subjectSchema },
+      404: notFound,
+      422: { description: "Falta a média final (matéria sem avaliações) ou média fora da escala" },
+    },
+  },
+  reopenSubject: {
+    method: "POST",
+    path: "/v1/subjects/:id/reopen",
+    summary: "Reabre a matéria encerrada, sem perder faltas, horários nem notas",
+    tag: "Matérias",
+    auth: true,
+    ifMatch: true,
+    request: { params: idParamsSchema },
+    responses: {
+      200: { description: "Reaberta (ETag com a versão)", schema: subjectSchema },
+      404: notFound,
+      409: { description: "A matéria não está encerrada" },
+    },
   },
   deleteSubject: {
     method: "DELETE",

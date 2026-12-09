@@ -337,6 +337,16 @@ describe("entrega de push", () => {
   });
 });
 
+async function closeSubject(s: Student) {
+  await inTx(db.pools.app_api, { userId: s.userId }, (c) =>
+    c.query(
+      `update subjects set closed_at = now(), closure_outcome = 'aprovado', closure_scale = 10,
+              closure_average = 800, closure_final_score = 800 where id = $1`,
+      [s.subjectId],
+    ),
+  );
+}
+
 describe("lembrete de chamada", () => {
   const WED_2110 = new Date("2026-11-19T00:10:00Z");
 
@@ -368,6 +378,15 @@ describe("lembrete de chamada", () => {
     ]);
     await enqueueReminders(worker, new Date(WED_2110.getTime() + 30 * 60_000));
     expect(await reminderLogs(s.userId)).toHaveLength(2);
+  });
+
+  it("matéria encerrada não entra no lembrete de chamada", async () => {
+    const s = await student({ prefs: { checkin_reminder: "daily", checkin_time: "21:00" } });
+    await closeSubject(s);
+    await enqueueReminders(worker, WED_2110);
+    expect(await reminderLogs(s.userId)).toEqual([
+      { channel: "in_app", status: "skipped", payload: {} },
+    ]);
   });
 
   it("sem push, o lembrete vai por e-mail; antes do horário, nada", async () => {
@@ -1174,6 +1193,16 @@ describe("lembrete de nota do SUAP (grade_check)", () => {
       ["email", `grade_check:${s.subjectId}:2026-11-15:10`],
       ["in_app", `grade_check:${s.subjectId}:2026-11-15:10`],
     ]);
+  });
+
+  it("matéria encerrada não recebe lembrete de nota", async () => {
+    const s = await student();
+    await suap(s, new Date("2026-11-14T12:00:00Z"), [
+      { code: "A2", date: "15/11/2026", score: null },
+    ]);
+    await closeSubject(s);
+    await enqueueGradeChecks(worker, NOW);
+    expect(await logsOf(s)).toEqual([]);
   });
 
   it("de madrugada não lembra; nota que já veio, avaliação antiga ou futura também não", async () => {

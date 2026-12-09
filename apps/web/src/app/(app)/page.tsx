@@ -43,7 +43,7 @@ export default async function Home() {
     ),
   );
   const firstName = me?.fullName.split(" ")[0] ?? "";
-  const atRisk = subjects.filter((s) => s.summary.risk !== "safe").length;
+  const atRisk = subjects.filter((s) => !s.closure && s.summary.risk !== "safe").length;
   const pendingToday = today?.classes.filter((c) => !c.record && !c.blocked).length ?? 0;
   const hour = Number(
     new Intl.DateTimeFormat("pt-BR", { hour: "numeric", timeZone: me?.timezone }).format(

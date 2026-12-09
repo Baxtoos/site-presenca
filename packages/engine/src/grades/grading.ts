@@ -249,6 +249,25 @@ function examResult(p: Prepared, media: number, exam: number): number {
   return rounded(p, r);
 }
 
+/**
+ * Nota depois do exame por uma fórmula com MEDIA e EXAME, arredondada como a regra manda e presa
+ * entre 0 e a nota máxima da escala.
+ */
+export function examGrade(
+  formula: string,
+  media: number,
+  exam: number,
+  scale: 10 | 100,
+  roundingStep = 1,
+): number {
+  const r = evaluate(
+    parseFormula(formula),
+    (name) => (norm(name) === "media" ? fromCenti(media) : fromCenti(exam)),
+    OPS,
+  );
+  return Math.max(0, Math.min(scale * 100, roundRational(r, roundingStep)));
+}
+
 export function summarizeGrades(rules: GradingRules, items: EvaluationItem[]): GradeSummary {
   const p = prepare(rules, items);
   const graded = p.regular.filter((i) => i.score !== null).length;
