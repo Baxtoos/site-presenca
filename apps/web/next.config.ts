@@ -21,7 +21,7 @@ const config: NextConfig = {
   turbopack: { root: repoRoot },
   poweredByHeader: false,
   env: { NEXT_PUBLIC_APP_VERSION: process.env.VERCEL_GIT_COMMIT_SHA?.slice(0, 7) ?? "dev" },
-  serverExternalPackages: ["nodemailer"],
+  serverExternalPackages: ["nodemailer", "exceljs"],
   reactStrictMode: true,
   async rewrites() {
     return [{ source: "/api/:path*", destination: `${apiUrl}/:path*` }];
